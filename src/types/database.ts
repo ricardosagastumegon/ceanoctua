@@ -3,6 +3,18 @@
 // Regenerar desde Supabase cuando el esquema cambie:
 //   npx supabase gen types typescript --project-id <ref> --schema public > src/types/database.ts
 
+/**
+ * De dónde puede venir un aviso de pago. Son cinco caminos distintos hacia
+ * la misma bandeja; este tipo decía solo tres, y por eso `combustible_
+ * vehiculos` y `avn_liquidacion` viajaban sin que TypeScript los conociera.
+ */
+export type OrigenDeAviso =
+  | 'liquidacion'
+  | 'consumo_tc'
+  | 'combustible'
+  | 'combustible_vehiculos'
+  | 'avn_liquidacion';
+
 export type Json =
   | string
   | number
@@ -3646,7 +3658,8 @@ export type Database = {
       pagos_notificaciones: {
         Row: {
           id: string;
-          origen_tipo: 'liquidacion' | 'consumo_tc' | 'combustible';
+          /** Los cinco origenes que pueden pedir una solicitud de pago. */
+          origen_tipo: OrigenDeAviso;
           origen_id: string;
           monto: number | null;
           moneda: string | null;
@@ -3659,7 +3672,8 @@ export type Database = {
         };
         Insert: {
           id?: string;
-          origen_tipo: 'liquidacion' | 'consumo_tc' | 'combustible';
+          /** Los cinco origenes que pueden pedir una solicitud de pago. */
+          origen_tipo: OrigenDeAviso;
           origen_id: string;
           monto?: number | null;
           moneda?: string | null;

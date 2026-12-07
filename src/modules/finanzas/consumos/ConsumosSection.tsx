@@ -16,6 +16,7 @@ import { useAutorizadores, useEntidades, useProveedores, useTarjetas } from '@/m
 import type { ConsumoInsert } from './api';
 import { usePagos } from '@/modules/finanzas/pagos/hooks';
 import { useCoberturaDeConsumos } from '@/modules/finanzas/pagos/consumosCubiertos';
+import { etiquetaEnPagos, porQueNoSeManda, useEnPagos } from '@/modules/finanzas/pagos/enPagos';
 import { PAGO_STEPS } from '@/modules/finanzas/pagos/api';
 import { ConsumoPrintable } from './ConsumoPrintable';
 import { claveConsumo, hacerResolver } from './resolver';
@@ -101,6 +102,12 @@ export function ConsumosSection({ canEdit, tipo }: SectionProps) {
    * leía--. Un consumo pagado que la lista muestra como pendiente es de los
    * errores que no se ven hasta que alguien lo paga dos veces.
    */
+  /**
+   * Que consumos ya se mandaron a Pagos. El boton 💸 se apaga con esto:
+   * en produccion hubo un consumo con CUATRO avisos del mismo documento
+   * porque nada impedia volver a darle click.
+   */
+  const enPagosQ = useEnPagos('consumo_tc');
   const coberturaQ = useCoberturaDeConsumos();
   const saldadoPor = useMemo(() => {
     const pagadas = new Map<string, string>();
@@ -404,28 +411,34 @@ export function ConsumosSection({ canEdit, tipo }: SectionProps) {
           >
             👁
           </button>
-          <button
-            type="button"
-            onClick={async () => {
-              try {
-                await pushPagoNotificacion({
-                  origen_tipo: 'consumo_tc',
-                  origen_id: row.id,
-                  monto: Number(row.monto),
-                  moneda: row.moneda,
-                  resumen: `Consumo ${row.voucher_num ?? ''} · ${row.proveedor} · ${row.concepto.slice(0, 40)}`,
-                  entidad_id: entidadDelConsumo(row),
-                });
-                toast.success('Enviado a Pagos · ver Notificaciones');
-              } catch (e) {
-                toast.error(describeError(e));
-              }
-            }}
-            className="rounded-md border border-purple/40 bg-purple/10 px-2 py-1 text-xs font-semibold text-purple hover:bg-purple/20"
-            title="Enviar a Pagos como notificación"
-          >
-            💸
-          </button>
+          {(() => {
+            const sit = enPagosQ.data?.get(row.id) ?? null;
+            return (
+              <button
+                type="button"
+                disabled={!!sit}
+                onClick={async () => {
+                  try {
+                    await pushPagoNotificacion({
+                      origen_tipo: 'consumo_tc',
+                      origen_id: row.id,
+                      monto: Number(row.monto),
+                      moneda: row.moneda,
+                      resumen: `Consumo ${row.voucher_num ?? ''} · ${row.proveedor} · ${row.concepto.slice(0, 40)}`,
+                      entidad_id: entidadDelConsumo(row),
+                    });
+                    toast.success('Enviado a Pagos · ver Notificaciones');
+                  } catch (e) {
+                    toast.error(describeError(e));
+                  }
+                }}
+                className="rounded-md border border-purple/40 bg-purple/10 px-2 py-1 text-xs font-semibold text-purple hover:bg-purple/20 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-purple/10"
+                title={sit ? porQueNoSeManda(sit) : 'Enviar a Pagos como notificación'}
+              >
+                {etiquetaEnPagos(sit, '💸')}
+              </button>
+            );
+          })()}
           </div>
         )}
       />

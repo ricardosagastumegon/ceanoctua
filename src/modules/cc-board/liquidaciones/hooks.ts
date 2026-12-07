@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { supabase } from '@/lib/supabase';
+import { useEnPagos, type SituacionEnPagos } from '@/modules/finanzas/pagos/enPagos';
 import {
   liquidacionesApi,
   type LiqRowInsert,
@@ -111,62 +111,15 @@ export function useUploadLiqComprobante() {
 }
 
 /**
- * Donde esta cada liquidacion respecto de Pagos. Es lo que decide si los
- * botones de FIRMA y PAGOS siguen vivos.
+ * Dónde está cada liquidación de caja chica respecto de Pagos.
  *
- * Tres situaciones, y la tercera es la que hay que distinguir:
- *
- *   · `enSP`      el aviso ya se convirtio en solicitud de pago. Bloquea.
- *   · `enBandeja` el aviso espera en la bandeja de Pagos. Bloquea.
- *   · descartado  alguien le dio la ✕ en la bandeja: queda `procesado` pero
- *                 SIN pago. NO bloquea --si bloqueara, descartar un aviso
- *                 dejaria la liquidacion inservible para siempre--.
- *
- * El enlace al pago se lee por `pagos_notificaciones.pago_id`, que es el que
- * sobrevive cuando una SP agrupa varias liquidaciones. `pagos.origen_
- * notificacion_id` solo apunta a UNA de ellas.
+ * Esta lógica vivía ENTERA aquí, y era la razón de que caja chica fuera el
+ * único de los cinco orígenes cuyo botón de Pagos se apagaba. Se mudó a
+ * `@/modules/finanzas/pagos/enPagos` para que la usen todos; lo que queda
+ * aquí es el nombre de siempre, para no tocar a quien ya lo llamaba.
  */
-export type SituacionEnPagos = {
-  /** La solicitud de pago en la que ya viaja, si llego a una. */
-  sp: { serial: string | null; status: string | null } | null;
-  /** Un aviso todavia sin procesar en la bandeja. Puede coexistir con `sp`
-   *  --asi se ve un envio duplicado-- y es lo unico que se puede retirar. */
-  pendienteId: string | null;
-};
+export type { SituacionEnPagos };
 
 export function useLiquidacionesEnPagos() {
-  return useQuery({
-    queryKey: ['caja_chica_liquidaciones', 'en-pagos'],
-    queryFn: async (): Promise<Map<string, SituacionEnPagos>> => {
-      const { data: avisos, error } = await supabase
-        .from('pagos_notificaciones')
-        .select('id, origen_id, procesado, pago_id')
-        .eq('origen_tipo', 'liquidacion');
-      if (error) throw error;
-
-      const ids = [...new Set((avisos ?? []).map((a) => a.pago_id).filter((x): x is string => !!x))];
-      const sps = new Map<string, { serial: string | null; status: string | null }>();
-      if (ids.length > 0) {
-        // Las SP se piden aparte: un embed falla entero si la politica niega
-        // una de las dos tablas, y preferimos perder el serial antes que la
-        // respuesta completa.
-        const { data: pagos } = await supabase
-          .from('pagos')
-          .select('id, serial, status')
-          .in('id', ids)
-          .is('deleted_at', null);
-        for (const p of pagos ?? []) sps.set(p.id, { serial: p.serial, status: p.status });
-      }
-
-      const m = new Map<string, SituacionEnPagos>();
-      for (const a of avisos ?? []) {
-        const actual = m.get(a.origen_id) ?? { sp: null, pendienteId: null };
-        const sp = a.pago_id ? sps.get(a.pago_id) : undefined;
-        if (sp) actual.sp = sp;
-        else if (!a.procesado) actual.pendienteId = a.id;
-        if (actual.sp || actual.pendienteId) m.set(a.origen_id, actual);
-      }
-      return m;
-    },
-  });
+  return useEnPagos('liquidacion');
 }

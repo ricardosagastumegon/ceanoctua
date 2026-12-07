@@ -12,7 +12,7 @@ import { pushPagoNotificacion } from '@/modules/finanzas/pagos/NotificacionesPan
 import { TcGallery } from './TcGallery';
 import { CsvImporter, type ColumnMapping } from '@/components/ui/CsvImporter';
 import { PrintableModal } from '@/components/ui/PrintableModal';
-import { useAutorizadores, useProveedores, useTarjetas } from '@/modules/admin/hooks';
+import { useAutorizadores, useEntidades, useProveedores, useTarjetas } from '@/modules/admin/hooks';
 import type { ConsumoInsert } from './api';
 import { usePagos } from '@/modules/finanzas/pagos/hooks';
 import { PAGO_STEPS } from '@/modules/finanzas/pagos/api';
@@ -113,6 +113,39 @@ export function ConsumosSection({ canEdit, tipo }: SectionProps) {
     }
     return m;
   }, [tarjetasList.data]);
+  /**
+   * LA ENTIDAD QUE PAGA UN CONSUMO DE TARJETA.
+   *
+   * No hay columna que la guarde. Lo único que existe es el NOMBRE de la
+   * empresa, escrito en el consumo o en la tarjeta corporativa con que se
+   * pagó, así que se resuelve contra el catálogo en el momento de enviar a
+   * Pagos. No se inventa un dato: se traduce a `id` el único vínculo que ya
+   * estaba ahí, para que la bandeja pueda juntar varios consumos de la misma
+   * entidad en una sola solicitud.
+   *
+   * Las tarjetas de presidencia no declaran empresa --no la tienen-- y salen
+   * nulas a propósito. En la bandeja eso ya no estorba: el aviso sin entidad
+   * se puede seleccionar igual y la entidad se elige en el formulario.
+   */
+  const entidadesList = useEntidades();
+  const entidadPorNombre = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const e of entidadesList.data ?? []) m.set(e.nombre.toLowerCase().trim(), e.id);
+    return m;
+  }, [entidadesList.data]);
+
+  const entidadDelConsumo = (row: Consumo): string | null => {
+    const deLaTarjeta = row.tarjeta_id
+      ? (tarjetasList.data ?? []).find((t) => t.id === row.tarjeta_id)?.empresa ?? null
+      : null;
+    // El del consumo manda sobre el de la tarjeta: es el mas especifico.
+    for (const nombre of [row.empresa, deLaTarjeta]) {
+      const id = nombre ? entidadPorNombre.get(nombre.toLowerCase().trim()) : undefined;
+      if (id) return id;
+    }
+    return null;
+  };
+
   const proveedorByNombre = useMemo(() => {
     const m = new Map<string, string>();
     for (const p of proveedoresList.data ?? []) m.set(p.nombre.toLowerCase().trim(), p.id);
@@ -366,6 +399,7 @@ export function ConsumosSection({ canEdit, tipo }: SectionProps) {
                   monto: Number(row.monto),
                   moneda: row.moneda,
                   resumen: `Consumo ${row.voucher_num ?? ''} · ${row.proveedor} · ${row.concepto.slice(0, 40)}`,
+                  entidad_id: entidadDelConsumo(row),
                 });
                 toast.success('Enviado a Pagos · ver Notificaciones');
               } catch (e) {

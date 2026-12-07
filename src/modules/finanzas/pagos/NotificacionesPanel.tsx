@@ -28,6 +28,7 @@ const ORIGEN_LABEL: Record<string, string> = {
   consumo_tc: 'Consumo TC',
   combustible: 'Combustible aeronaves',
   combustible_vehiculos: 'Combustible vehículos',
+  avn_liquidacion: 'Liquidación aeronaves',
 };
 
 const ORIGEN_TONO: Record<string, string> = {
@@ -35,6 +36,7 @@ const ORIGEN_TONO: Record<string, string> = {
   consumo_tc: 'bg-blue-light text-blue',
   combustible: 'bg-gold/25 text-dark',
   combustible_vehiculos: 'bg-gold/25 text-dark',
+  avn_liquidacion: 'bg-teal-l text-teal-d',
 };
 
 function fmt(n: number, currency: string | null): string {
@@ -129,18 +131,46 @@ export function NotificacionesPanel({ onCreateFromNotifs }: Props) {
     return m;
   }, [entidadesQ.data]);
 
-  /**
-   * La primera seleccionada fija la entidad y la moneda; las demás solo
-   * pueden acompañarla si coinciden en las dos. Una solicitud de pago es de
-   * una entidad, y sumar quetzales con dólares no es sumar.
-   */
-  const ancla = items.find((n) => sel.has(n.id)) ?? null;
-  const seleccionables = (n: Notif) =>
-    !!n.entidad_id &&
-    (!ancla || (n.entidad_id === ancla.entidad_id && (n.moneda ?? '') === (ancla.moneda ?? '')));
-
   const elegidas = items.filter((n) => sel.has(n.id));
   const total = elegidas.reduce((a, n) => a + (Number(n.monto) || 0), 0);
+
+  /**
+   * QUÉ AVISOS PUEDEN IR EN UNA MISMA SOLICITUD.
+   *
+   * Esto pedía `entidad_id`, y por eso la casilla casi nunca salía: de los
+   * cinco orígenes de la bandeja, SOLO la liquidación de caja chica trae
+   * entidad --la lleva en `paga_entidad_id`--. Un consumo de tarjeta de
+   * presidencia, un reporte de combustible o una liquidación de piloto no
+   * tienen de dónde sacarla. La función de juntar varios avisos en una sola
+   * solicitud estaba completa de punta a punta; para cuatro de cada cinco
+   * avisos era, sencillamente, invisible.
+   *
+   * La regla correcta no es «tiene entidad» sino «no se contradicen»:
+   *
+   *   · La moneda tiene que ser la misma, siempre. Sumar quetzales con
+   *     dólares no es sumar.
+   *   · Las entidades CONOCIDAS tienen que coincidir. Una entidad que nadie
+   *     declaró no contradice a nadie: el grupo le presta la suya si la hay,
+   *     y si no, se elige en el formulario, donde de todos modos hay que
+   *     ponerla antes de guardar.
+   *
+   * Lo que no se hace es adivinarla. Un aviso sin entidad se queda sin
+   * entidad: «no se sabe» nunca se convierte en «la del vecino».
+   */
+  const monedaDe = (n: Notif) => n.moneda ?? 'GTQ';
+  const anclaMoneda = elegidas.length > 0 ? monedaDe(elegidas[0]) : null;
+  const anclaEntidad = elegidas.find((n) => n.entidad_id)?.entidad_id ?? null;
+
+  const seleccionables = (n: Notif) =>
+    elegidas.length === 0 ||
+    (monedaDe(n) === anclaMoneda &&
+      (!anclaEntidad || !n.entidad_id || n.entidad_id === anclaEntidad));
+
+  /** Por qué no se puede juntar, dicho donde se intenta. */
+  const porQueNo = (n: Notif) =>
+    monedaDe(n) !== anclaMoneda
+      ? `Va en ${monedaDe(n)} y lo seleccionado va en ${anclaMoneda}`
+      : `La paga ${nombreEntidad.get(n.entidad_id ?? '') ?? 'otra entidad'}`;
 
   function alternar(id: string) {
     setSel((prev) => {
@@ -165,10 +195,15 @@ export function NotificacionesPanel({ onCreateFromNotifs }: Props) {
       {elegidas.length > 0 && (
         <div className="mb-3 rounded-md border border-teal bg-teal-l/40 p-2">
           <p className="text-[11px] font-semibold text-teal-d">
-            {elegidas.length} seleccionada{elegidas.length === 1 ? '' : 's'} ·{' '}
-            {ancla?.entidad_id ? nombreEntidad.get(ancla.entidad_id) ?? 'Entidad' : ''}
+            {elegidas.length} seleccionada{elegidas.length === 1 ? '' : 's'}
+            {anclaEntidad ? ` · ${nombreEntidad.get(anclaEntidad) ?? 'Entidad'}` : ''}
           </p>
-          <p className="font-mono text-sm font-bold text-dark">{fmt(total, ancla?.moneda ?? null)}</p>
+          <p className="font-mono text-sm font-bold text-dark">{fmt(total, anclaMoneda)}</p>
+          {!anclaEntidad && (
+            <p className="text-[10px] text-dark-3">
+              Ninguno trae entidad: la eliges en la solicitud.
+            </p>
+          )}
           <div className="mt-1.5 flex gap-1">
             <button
               type="button"
@@ -203,20 +238,14 @@ export function NotificacionesPanel({ onCreateFromNotifs }: Props) {
               className="rounded-md border border-purple/30 bg-white p-2 text-sm shadow-sm"
             >
               <div className="flex items-start justify-between gap-2">
-                {n.entidad_id && (
-                  <input
-                    type="checkbox"
-                    checked={sel.has(n.id)}
-                    disabled={!seleccionables(n)}
-                    onChange={() => alternar(n.id)}
-                    className="mt-1 h-3.5 w-3.5 shrink-0 accent-teal disabled:opacity-30"
-                    title={
-                      seleccionables(n)
-                        ? 'Juntar en una sola solicitud'
-                        : 'La paga otra entidad o va en otra moneda'
-                    }
-                  />
-                )}
+                <input
+                  type="checkbox"
+                  checked={sel.has(n.id)}
+                  disabled={!seleccionables(n)}
+                  onChange={() => alternar(n.id)}
+                  className="mt-1 h-3.5 w-3.5 shrink-0 accent-teal disabled:opacity-30"
+                  title={seleccionables(n) ? 'Juntar en una sola solicitud' : porQueNo(n)}
+                />
                 <div className="flex-1">
                   <span
                     className={`rounded-full px-1.5 py-0.5 text-[9px] font-semibold uppercase ${

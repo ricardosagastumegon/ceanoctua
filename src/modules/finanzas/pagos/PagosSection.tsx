@@ -34,6 +34,11 @@ import { PagoForm } from './PagoForm';
 import { PagoPrintable } from './PagoPrintable';
 import { SolicitudPagoPrintable } from './SolicitudPagoPrintable';
 import { NotificacionesPanel, PAGOS_NOTIF_KEY } from './NotificacionesPanel';
+import {
+  CONSUMOS_DE_PAGO_KEY,
+  fijarConsumosDePago,
+  useConsumosDePago,
+} from './consumosCubiertos';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import { CsvImporter, type ColumnMapping } from '@/components/ui/CsvImporter';
@@ -108,6 +113,17 @@ export function PagosSection({
   // de guardar: en una SP nueva el documento todavia no tiene id al que
   // colgarlo, y hacerla subir dos veces el mismo archivo seria absurdo.
   const [facturaPdf, setFacturaPdf] = useState<File | null>(null);
+  /**
+   * Los consumos de tarjeta que la solicitud abierta va a cubrir, y cuales
+   * de ellos vinieron de la bandeja.
+   *
+   * Los de la bandeja NO se eligen a mano: cada aviso de Consumos TC ya
+   * trae su consumo en `origen_id`, asi que al armar la solicitud desde la
+   * bandeja el enlace se conoce antes de abrir el formulario. Pedirselo otra
+   * vez seria hacerle elegir dos veces lo mismo.
+   */
+  const [consumoIds, setConsumoIds] = useState<string[]>([]);
+  const [consumosBandeja, setConsumosBandeja] = useState<string[]>([]);
   const firmaDelEnvio = useFirmaDePago(enviandoATesoreria?.id ?? null);
   const pendientesQ = useFirmasPendientes();
   const cancelarFirma = useCancelarFirma();
@@ -307,7 +323,15 @@ export function PagosSection({
     setFacturaPdf(null);
     setEditing(undefined);
     setFromNotifs([]);
+    setConsumoIds([]);
+    setConsumosBandeja([]);
   }
+
+  /**
+   * Lo que la solicitud ABIERTA ya cubre, para precargar el formulario.
+   * Al crear una nueva no hay nada que leer; al editar, sale de la tabla.
+   */
+  const consumosGuardados = useConsumosDePago(editing?.id ? editing.id : null);
 
   /**
    * Cuelga la factura leida del expediente de la SP.
@@ -342,11 +366,31 @@ export function PagosSection({
     }
   }
 
+  /**
+   * Deja escrito qué consumos de tarjeta cubre la solicitud.
+   *
+   * Falla en voz baja, igual que el adjunto de la factura: la solicitud YA
+   * existe, y que un enlace no se escribiera no es razón para que parezca
+   * que se perdió el pago. Se avisa con el motivo y se sigue; el enlace se
+   * puede volver a poner desde «Editar».
+   */
+  async function guardarConsumos(pagoId: string) {
+    try {
+      await fijarConsumosDePago(pagoId, consumoIds);
+      await qc.invalidateQueries({ queryKey: [CONSUMOS_DE_PAGO_KEY] });
+    } catch (err) {
+      toast.error(
+        `La solicitud se guardó, pero el enlace a los consumos no: ${describeError(err)}`,
+      );
+    }
+  }
+
   async function handleSave(values: PagoInsert) {
     try {
       if (editing && editing.id) {
         await update.mutateAsync({ id: editing.id, patch: values });
         if (facturaPdf) await adjuntarFactura(editing.id, facturaPdf);
+        await guardarConsumos(editing.id);
         toast.success('Pago actualizado.');
       } else {
         // El origen se guarda en el pago: sin esto la notificación que lo
@@ -359,6 +403,7 @@ export function PagosSection({
             : values,
         );
         if (facturaPdf) await adjuntarFactura(creado.id, facturaPdf);
+        await guardarConsumos(creado.id);
         if (fromNotifs.length > 0) {
           try {
             await marcarNotifProcesada.mutateAsync({ ids: fromNotifs, pagoId: creado.id });
@@ -472,6 +517,14 @@ export function PagosSection({
           onCreateFromNotifs={(notifs) => {
             if (notifs.length === 0) return;
             const primera = notifs[0];
+            // Los avisos de Consumos TC ya SON los consumos: su `origen_id`
+            // es la fila de `tc_consumos`. El enlace se conoce aqui, antes
+            // de abrir el formulario, asi que no hay que volver a pedirlo.
+            const deConsumos = notifs
+              .filter((n) => n.origen_tipo === 'consumo_tc')
+              .map((n) => n.origen_id);
+            setConsumosBandeja(deConsumos);
+            setConsumoIds(deConsumos);
             void prellenarDesdeNotificacion(primera).then((extra) => {
               // Pre-rellena los campos del nuevo pago con los datos del origen.
               setFromNotifs(notifs.map((n) => n.id));
@@ -967,6 +1020,9 @@ export function PagosSection({
           onSubmit={handleSave}
           onCancel={closeForm}
           onFacturaLeida={setFacturaPdf}
+          consumosIniciales={editing?.id ? consumosGuardados.data : consumosBandeja}
+          consumosDeLaBandeja={consumosBandeja}
+          onConsumosChange={setConsumoIds}
         />
       </Modal>
 

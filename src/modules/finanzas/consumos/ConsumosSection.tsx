@@ -15,6 +15,7 @@ import { PrintableModal } from '@/components/ui/PrintableModal';
 import { useAutorizadores, useEntidades, useProveedores, useTarjetas } from '@/modules/admin/hooks';
 import type { ConsumoInsert } from './api';
 import { usePagos } from '@/modules/finanzas/pagos/hooks';
+import { useCoberturaDeConsumos } from '@/modules/finanzas/pagos/consumosCubiertos';
 import { PAGO_STEPS } from '@/modules/finanzas/pagos/api';
 import { ConsumoPrintable } from './ConsumoPrintable';
 import { claveConsumo, hacerResolver } from './resolver';
@@ -89,17 +90,31 @@ export function ConsumosSection({ canEdit, tipo }: SectionProps) {
   const tarjetasList = useTarjetas();
   const pagosQ = usePagos();
 
-  // Qué consumos ya se saldaron por una solicitud de pago que llegó al final
-  // de su flujo. El valor es el correlativo, para poder decir cuál fue.
+  /**
+   * Qué consumos ya se saldaron por una solicitud que llegó al final de su
+   * flujo. El valor es el correlativo, para poder decir cuál fue.
+   *
+   * Sale de `pagos_consumos` y ya no de `pagos.consumo_id`: una solicitud
+   * puede cubrir VARIOS consumos, y con la columna vieja el segundo y los
+   * siguientes nunca se marcaban. Tampoco se marcaban los que llegaron por
+   * la bandeja de Pagos --ahí el vínculo existía en el aviso y nadie lo
+   * leía--. Un consumo pagado que la lista muestra como pendiente es de los
+   * errores que no se ven hasta que alguien lo paga dos veces.
+   */
+  const coberturaQ = useCoberturaDeConsumos();
   const saldadoPor = useMemo(() => {
-    const m = new Map<string, string>();
+    const pagadas = new Map<string, string>();
     for (const pg of pagosQ.data ?? []) {
-      if (!pg.consumo_id) continue;
       if (pg.step_idx < PAGO_STEPS.length - 1) continue;
-      m.set(pg.consumo_id, pg.serial ?? 'una solicitud pagada');
+      pagadas.set(pg.id, pg.serial ?? 'una solicitud pagada');
+    }
+    const m = new Map<string, string>();
+    for (const row of coberturaQ.data ?? []) {
+      const serial = pagadas.get(row.pago_id);
+      if (serial) m.set(row.consumo_id, serial);
     }
     return m;
-  }, [pagosQ.data]);
+  }, [pagosQ.data, coberturaQ.data]);
   const proveedoresList = useProveedores();
   const autorizadoresList = useAutorizadores();
   const [importerOpen, setImporterOpen] = useState(false);

@@ -40,7 +40,6 @@ type FormState = {
   autorizador_id: string;
   status: PagoEstado;
   status_id: string;
-  consumo_id: string;
   notas: string;
 };
 
@@ -66,7 +65,6 @@ const empty: FormState = {
   autorizador_id: '',
   status: 'Programado',
   status_id: '',
-  consumo_id: '',
   notas: '',
 };
 
@@ -93,7 +91,6 @@ function fromRow(r: Pago | null | undefined): FormState {
     autorizador_id: r.autorizador_id ?? '',
     status: r.status,
     status_id: r.status_id ?? '',
-    consumo_id: r.consumo_id ?? '',
     notas: r.notas ?? '',
   };
 }
@@ -125,7 +122,6 @@ function toInput(s: FormState): PagoInsert {
     autorizador_id: s.autorizador_id || null,
     status: s.status,
     status_id: s.status_id || null,
-    consumo_id: s.consumo_id || null,
     notas: s.notas.trim() || null,
   };
 }
@@ -136,14 +132,32 @@ export function PagoForm({
   onSubmit,
   onCancel,
   onFacturaLeida,
+  consumosIniciales,
+  consumosDeLaBandeja,
+  onConsumosChange,
 }: CatalogFormProps<Pago, PagoInsert> & {
   /** El PDF leido, para que quien guarda lo adjunte al expediente. */
   onFacturaLeida?: (archivo: File | null) => void;
+  /** Los consumos que esta solicitud ya cubre, al abrir. */
+  consumosIniciales?: string[];
+  /**
+   * Cuales de esos vienen de la bandeja de Pagos.
+   *
+   * No se pueden desmarcar aqui: el aviso ya apunta a esta solicitud, y
+   * soltar el consumo dejaria el aviso diciendo una cosa y la cobertura
+   * otra. Para deshacerlo esta «Revertir» en la bandeja, que es donde ese
+   * vinculo se hizo.
+   */
+  consumosDeLaBandeja?: string[];
+  /** La lista completa de consumos cubiertos, para que el padre la guarde. */
+  onConsumosChange?: (ids: string[]) => void;
 }) {
   const [v, setV] = useState<FormState>(fromRow(initial));
   const [error, setError] = useState<string | null>(null);
   const [leida, setLeida] = useState<FacturaSP | null>(null);
   const [marcados, setMarcados] = useState<Set<string>>(new Set());
+  const [consumoIds, setConsumoIds] = useState<string[]>(consumosIniciales ?? []);
+  const [buscaConsumo, setBuscaConsumo] = useState('');
   const entidades = useEntidades();
   const proveedores = useProveedores();
   const autorizadores = useAutorizadores();
@@ -198,15 +212,6 @@ export function PagoForm({
           if (pr.nit) next.nit = pr.nit;
         }
       }
-      if (k === 'consumo_id' && val) {
-        // Linking to a consumo → mark this as TC-Reintegro context (label only; tipo stays valid enum)
-        const c = (consumos.data ?? []).find((x) => x.id === val);
-        if (c) {
-          next.monto = String(c.monto);
-          next.moneda = c.moneda;
-          next.referencia = c.voucher_num ?? next.referencia;
-        }
-      }
       // El porcentaje NO se teclea: es `monto / cotizacion`, que es lo que el
       // papel imprime desde hace fases. Tecleado estaba mal en 2 de 14 --una
       // SP decia 100% guardado mientras la hoja imprimia 50%-- porque era una
@@ -233,8 +238,83 @@ export function PagoForm({
     });
   }
 
+  // ── Qué consumos de tarjeta cubre esta solicitud ─────────────────────
+  //
+  // El enlace NO se pide dos veces. Si la solicitud nació de la bandeja, sus
+  // avisos de Consumos TC ya traen el consumo adentro y el padre los manda
+  // aquí ya marcados: se ven, se cuentan, y no se pueden desmarcar. Esta
+  // lista es para AGREGAR lo que no pasó por la bandeja.
+  const deLaBandeja = useMemo(
+    () => new Set(consumosDeLaBandeja ?? []),
+    [consumosDeLaBandeja],
+  );
+
+  // Lo que el padre trae puede llegar despues --sale de una consulta-- asi
+  // que se adopta cuando cambia, sin pisar lo que ella haya marcado ya: los
+  // de la bandeja se suman a su seleccion, no la reemplazan.
+  const inicialesClave = (consumosIniciales ?? []).join(',');
+  useEffect(() => {
+    const llegan = consumosIniciales ?? [];
+    if (llegan.length === 0) return;
+    setConsumoIds((prev) => [...new Set([...prev, ...llegan])]);
+    // `inicialesClave` es el disparador: compara el CONTENIDO y no la
+    // identidad del arreglo, que el padre recrea en cada render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inicialesClave]);
+
+  // Y se le avisa al padre, que es quien guarda.
+  const idsClave = consumoIds.join(',');
+  useEffect(() => {
+    onConsumosChange?.(consumoIds);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [idsClave]);
+
+  function alternarConsumo(id: string) {
+    if (deLaBandeja.has(id)) return;
+    setConsumoIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  }
+
+  /** La lista que se ve: lo marcado primero, y lo demás filtrado. */
+  const consumosVisibles = useMemo(() => {
+    const q = buscaConsumo.trim().toLowerCase();
+    const todos = consumos.data ?? [];
+    const coincide = (c: (typeof todos)[number]) =>
+      !q ||
+      [c.voucher_num, c.proveedor, c.concepto]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+        .includes(q);
+    return todos
+      .filter((c) => consumoIds.includes(c.id) || coincide(c))
+      .sort((a, b) => {
+        const ma = consumoIds.includes(a.id) ? 0 : 1;
+        const mb = consumoIds.includes(b.id) ? 0 : 1;
+        if (ma !== mb) return ma - mb;
+        return (b.fecha ?? '').localeCompare(a.fecha ?? '');
+      })
+      .slice(0, 60);
+  }, [consumos.data, consumoIds, buscaConsumo]);
+
+  const sumaConsumos = useMemo(
+    () =>
+      (consumos.data ?? [])
+        .filter((c) => consumoIds.includes(c.id))
+        .reduce((a, c) => a + Number(c.monto || 0), 0),
+    [consumos.data, consumoIds],
+  );
+
   const cot = Number(v.cotizacion) || 0;
   const monto = Number(v.monto) || 0;
+  /**
+   * Que los consumos sumen otra cosa que el monto no es ilegal --puede haber
+   * una propina, un ajuste-- pero tiene que verse. Antes el formulario
+   * resolvia esto PISANDO el monto con el del consumo elegido, y asi la
+   * solicitud de dos consumos se guardaba por el importe de uno.
+   */
+  const descuadre = consumoIds.length > 0 && Math.abs(sumaConsumos - monto) > 0.005;
   /**
    * El MISMO total que va a imprimir la hoja. Si no se declara cotizacion, el
    * total de este asunto es lo que se ha pagado de el: los anticipos previos
@@ -593,14 +673,81 @@ export function PagoForm({
       </div>
 
       <fieldset className="rounded-md border border-sand p-4">
-        <legend className="px-1 text-xs font-semibold uppercase tracking-wider text-dark-2">Enlace opcional a consumo de TC</legend>
-        <Select name="consumo_id" label="Consumo" value={v.consumo_id} onChange={(e) => upd('consumo_id', e.target.value)}>
-          <option value="">— ninguno —</option>
-          {(consumos.data ?? []).map((c) => (
-            <option key={c.id} value={c.id}>{c.voucher_num ?? '—'} · {c.proveedor} · {c.monto} {c.moneda}</option>
-          ))}
-        </Select>
-        {v.consumo_id && <p className="mt-2 text-xs text-teal-d">Este pago se considera TC-Reintegro (referencia auto al voucher).</p>}
+        <legend className="px-1 text-xs font-semibold uppercase tracking-wider text-dark-2">
+          Consumos de TC que cubre
+        </legend>
+
+        {deLaBandeja.size > 0 && (
+          <p className="mb-2 rounded-md border border-teal/40 bg-teal-l/40 px-3 py-2 text-xs text-teal-d">
+            {deLaBandeja.size === 1
+              ? 'Un consumo llegó desde la bandeja de Pagos y ya está enlazado.'
+              : `${deLaBandeja.size} consumos llegaron desde la bandeja de Pagos y ya están enlazados.`}{' '}
+            No hace falta volver a elegirlos. Para soltarlos, usa «Revertir» en la bandeja.
+          </p>
+        )}
+
+        <TextInput
+          name="busca_consumo"
+          label="Buscar"
+          value={buscaConsumo}
+          onChange={(e) => setBuscaConsumo(e.target.value)}
+          placeholder="Voucher, proveedor o concepto…"
+        />
+
+        <div className="mt-2 max-h-56 overflow-y-auto rounded-md border border-sand">
+          {consumosVisibles.length === 0 ? (
+            <p className="p-3 text-xs text-dark-3">Ningún consumo coincide.</p>
+          ) : (
+            consumosVisibles.map((c) => {
+              const fijo = deLaBandeja.has(c.id);
+              return (
+                <label
+                  key={c.id}
+                  className={`flex items-start gap-2 border-b border-sand px-3 py-1.5 text-xs last:border-b-0 ${
+                    fijo ? 'bg-teal-l/30' : 'hover:bg-sand-l/50'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={consumoIds.includes(c.id)}
+                    disabled={fijo}
+                    onChange={() => alternarConsumo(c.id)}
+                    className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-teal disabled:opacity-60"
+                    title={fijo ? 'Viene de la bandeja de Pagos' : 'Cubrir este consumo'}
+                  />
+                  <span className="flex-1">
+                    <b>{c.voucher_num ?? '—'}</b> · {c.proveedor}
+                    <span className="text-dark-3"> · {c.concepto.slice(0, 44)}</span>
+                  </span>
+                  <span className="shrink-0 font-mono font-semibold">
+                    {c.moneda} {Number(c.monto).toFixed(2)}
+                  </span>
+                </label>
+              );
+            })
+          )}
+        </div>
+
+        {consumoIds.length > 0 && (
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="text-dark-2">
+              {consumoIds.length} consumo{consumoIds.length === 1 ? '' : 's'} ·{' '}
+              <b className="font-mono">{v.moneda} {sumaConsumos.toFixed(2)}</b>
+            </span>
+            {descuadre && (
+              <span className="rounded-md border border-gold/50 bg-gold-light px-2 py-1 text-dark-2">
+                El monto de la solicitud dice <b>{v.moneda} {monto.toFixed(2)}</b>.{' '}
+                <button
+                  type="button"
+                  onClick={() => upd('monto', sumaConsumos.toFixed(2))}
+                  className="font-semibold text-teal-d underline"
+                >
+                  Usar {v.moneda} {sumaConsumos.toFixed(2)}
+                </button>
+              </span>
+            )}
+          </div>
+        )}
       </fieldset>
 
       <TextArea name="notas" label="Notas" value={v.notas} onChange={(e) => upd('notas', e.target.value)} />

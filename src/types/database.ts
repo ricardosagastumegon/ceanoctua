@@ -3680,6 +3680,33 @@ export type Database = {
         ];
       };
 
+      /**
+       * Qué consumos de tarjeta cubre cada solicitud de pago.
+       * Reemplaza a `pagos.consumo_id`, que solo admitía uno.
+       */
+      pagos_consumos: {
+        Row: {
+          pago_id: string;
+          consumo_id: string;
+          created_at: string;
+          created_by: string | null;
+        };
+        Insert: {
+          pago_id: string;
+          consumo_id: string;
+          created_at?: string;
+          created_by?: string | null;
+        };
+        Update: {
+          pago_id?: string;
+          consumo_id?: string;
+        };
+        Relationships: [
+          { foreignKeyName: 'pagos_consumos_pago_id_fkey'; columns: ['pago_id']; referencedRelation: 'pagos'; referencedColumns: ['id'] },
+          { foreignKeyName: 'pagos_consumos_consumo_id_fkey'; columns: ['consumo_id']; referencedRelation: 'tc_consumos'; referencedColumns: ['id'] },
+        ];
+      };
+
       caja_chica_liquidaciones: {
         Row: AuditCols & {
           id: string;

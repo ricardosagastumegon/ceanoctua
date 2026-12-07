@@ -58,6 +58,38 @@ const estadoBg: Record<Pago['status'], string> = {
   Devuelto: 'bg-rust text-white',
 };
 
+/**
+ * EL PASO, LEIDO COMO COLOR.
+ *
+ * «No entiendo cual es la regla de como se muestran las SP. A veces cuando
+ * les avanzo en el estatus se me mueven de lugar. Quiza ponele degrade de
+ * color mientras va avanzando el status.»
+ *
+ * Son dos problemas y tienen respuestas opuestas. El orden ahora es fijo
+ * --fecha y correlativo, que no cambian al avanzar-- justamente para que la
+ * tarjeta NO se mueva. Pero entonces el avance deja de verse en la posicion,
+ * y hay que verlo en otro lado: en el canto izquierdo, que se va llenando de
+ * color conforme la solicitud recorre sus seis pasos.
+ *
+ * Ordenar POR estado era la otra opcion y es la que se descarto: pondria
+ * juntas las del mismo paso, pero cada avance volveria a barajar la lista,
+ * que es el sintoma del que ella se queja.
+ *
+ * De arena a verde: lo palido esta empezando, lo oscuro va llegando, lo
+ * verde ya se pago.
+ */
+const COLOR_DEL_PASO: { bg: string; fg: string }[] = [
+  { bg: '#d4cba0', fg: '#321201' }, // Generado · arena
+  { bg: '#9fc9cc', fg: '#321201' }, // En solicitud de firma
+  { bg: '#5aa8ad', fg: '#321201' }, // Firmado
+  { bg: '#077e84', fg: '#ffffff' }, // Presentado · teal pleno
+  { bg: '#055a5f', fg: '#ffffff' }, // Procesado
+  { bg: '#2a6e24', fg: '#ffffff' }, // Pagado · verde
+];
+
+/** El tono del paso, sin reventar si algun dia hay un septimo. */
+const tonoDelPaso = (i: number) => COLOR_DEL_PASO[i] ?? COLOR_DEL_PASO[0];
+
 export function PagosSection({
   canEdit,
   puedeDeshacer,
@@ -595,10 +627,20 @@ export function PagosSection({
                 ref={resaltar && p.serial === resaltar ? resaltada : undefined}
                 className={[
                   'rounded-card border bg-white p-4 shadow-sm',
+                  // El canto izquierdo lleva el color del paso. Se pinta con
+                  // `borderLeftColor` y no con una clase: son seis tonos de
+                  // una escala, y Tailwind no compila lo que no ve escrito.
+                  'border-l-4',
                   resaltar && p.serial === resaltar
                     ? 'border-gold ring-2 ring-gold/40'
                     : 'border-sand',
                 ].join(' ')}
+                style={
+                  resaltar && p.serial === resaltar
+                    ? undefined
+                    : { borderLeftColor: tonoDelPaso(p.step_idx).bg }
+                }
+                title={`Paso ${p.step_idx + 1} de ${PAGO_STEPS.length} · ${PAGO_STEPS[p.step_idx] ?? ''}`}
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex-1">
@@ -614,6 +656,18 @@ export function PagosSection({
                       )}
                       <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${estadoBg[p.status]}`}>
                         {p.status}
+                      </span>
+                      {/* El paso, en letra. El color del canto es rapido de
+                          barrer pero no se puede LEER: puesto a elegir entre
+                          los dos, el que no se discute es este. */}
+                      <span
+                        className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                        style={{
+                          background: tonoDelPaso(p.step_idx).bg,
+                          color: tonoDelPaso(p.step_idx).fg,
+                        }}
+                      >
+                        {p.step_idx + 1}/{PAGO_STEPS.length} · {PAGO_STEPS[p.step_idx] ?? ''}
                       </span>
                       {(() => {
                         const fc = firmasByPago.data?.get(p.id);

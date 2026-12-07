@@ -47,7 +47,19 @@ export const pagosApi = {
       .from('pagos')
       .select('*')
       .is('deleted_at', null)
-      .order('fecha', { ascending: false });
+      // ORDEN TOTAL, Y A PROPOSITO.
+      //
+      // Antes era solo `fecha desc`, SIN DESEMPATE. Casi todas las SP de un
+      // dia comparten fecha, asi que Postgres las devolvia en el orden en que
+      // le quedaban en disco --y una fila que se ACTUALIZA se reubica--. Por
+      // eso la lista se barajaba sola justo al avanzar un paso: no era un
+      // orden raro, era la ausencia de orden.
+      //
+      // El correlativo desempata y nunca cambia. Avanzar de paso no mueve la
+      // tarjeta de su lugar, que es lo que se pidio: el estado se lee por
+      // color, no por posicion.
+      .order('fecha', { ascending: false })
+      .order('serial', { ascending: false, nullsFirst: false });
     if (error) throw error;
     return data ?? [];
   },

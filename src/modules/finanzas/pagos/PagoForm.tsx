@@ -235,7 +235,18 @@ export function PagoForm({
 
   const cot = Number(v.cotizacion) || 0;
   const monto = Number(v.monto) || 0;
-  const pctDe = (x: number) => (cot > 0 ? `${Math.round((x / cot) * 1000) / 10}%` : '—');
+  /**
+   * El MISMO total que va a imprimir la hoja. Si no se declara cotizacion, el
+   * total de este asunto es lo que se ha pagado de el: los anticipos previos
+   * mas este tramite. Antes la pantalla decia «—» donde el papel ahora dice
+   * «100%», y una pantalla que no cuenta lo mismo que el papel es peor que
+   * una pantalla vacia.
+   */
+  const totalEfectivo = cot > 0 ? cot : previos + monto;
+  // Se redondea igual que el imprimible --`Math.round(n * 100)`-- para que no
+  // haya un 52.1% aqui y un 52% alla sobre el mismo numero.
+  const pctDe = (x: number) =>
+    totalEfectivo > 0 ? `${Math.round((x / totalEfectivo) * 100)}%` : '—';
   // Pasarse de la cotizacion no se bloquea: puede ser que el monto este mal, o
   // que la cotizacion haya cambiado. Solo quien captura sabe cual de las dos.
   const sobrepasa = cot > 0 && previos + monto > cot + 0.005;
@@ -453,14 +464,23 @@ export function PagoForm({
         </Select>
       </div>
 
-      {/* El cuadro es del anticipo Y DE LA LIQUIDACION --asi lo dice el propio
-          formato: «Llenar para tramites de anticipo y liquidacion»--. Antes
-          solo salia si el tipo decia «Anticipo», y por eso el pago que CIERRA
-          un proyecto habia que marcarlo como anticipo para poder llenarlo. */}
-      {(v.tipo_label.includes('Anticipo') || v.sp_anterior_id || v.cotizacion) && (
-        <fieldset className="rounded-md border border-gold/40 bg-gold-light/30 p-3">
+      {/* ESTE BLOQUE YA NO SE ESCONDE.
+
+          El cuadro es del anticipo Y DE LA LIQUIDACION --asi lo dice el propio
+          formato: «Llenar para tramites de anticipo y liquidacion»--. Primero
+          solo salia si el tipo decia «Anticipo»; luego tambien si habia cadena
+          o cotizacion. Seguia siendo una adivinanza sobre la intencion, y
+          fallo: una SP de TC-Reintegro nacida de un aviso de Consumos TC
+          imprimia el recuadro vacio Y NO TENIA DONDE LLENARLO. El campo
+          existia; para ese tipo de solicitud, no se mostraba.
+
+          Ahora sale siempre. Dejarlo vacio es una respuesta valida --«no hay
+          un proyecto aparte»-- y el papel imprime lo que eso significa: este
+          tramite cubre el 100%. Esconder un campo para ahorrar una linea
+          cuesta mas que la linea. */}
+      <fieldset className="rounded-md border border-gold/40 bg-gold-light/30 p-3">
           <legend className="px-1 text-xs font-semibold uppercase tracking-wider text-gold">
-            Anticipo · {v.tipo_label}
+            Monto del proyecto y anticipos · {v.tipo_label}
           </legend>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <TextInput
@@ -471,7 +491,7 @@ export function PagoForm({
               step="0.01"
               value={v.cotizacion}
               onChange={(e) => upd('cotizacion', e.target.value)}
-              hint="Monto del proyecto completo"
+              hint="Vacío = este trámite lo cubre entero"
             />
             <Select
               name="sp_anterior_id"
@@ -496,16 +516,20 @@ export function PagoForm({
               name="pct_anticipo"
               label="% de este trámite"
               type="text"
-              value={cot > 0 ? `${pctDe(monto)} (${v.moneda} ${monto.toFixed(2)})` : '—'}
+              value={
+                totalEfectivo > 0 ? `${pctDe(monto)} (${v.moneda} ${monto.toFixed(2)})` : '—'
+              }
               onChange={() => undefined}
               readOnly
-              hint="monto entre cotización (auto)"
+              hint={cot > 0 ? 'monto entre cotización (auto)' : 'sobre el total de abajo (auto)'}
             />
           </div>
 
           {/* El mismo cuadro que va al papel, antes de guardarlo. Se ve aqui
-              para que el descuadre se note al capturarlo y no al imprimirlo. */}
-          {cot > 0 && (
+              para que el descuadre se note al capturarlo y no al imprimirlo.
+              Sale SIEMPRE, no solo con cotizacion declarada: sin ella el total
+              es previos + este tramite, que es justo lo que imprime la hoja. */}
+          {totalEfectivo > 0 && (
             <table className="mt-3 w-full border-separate border-spacing-0 text-xs">
               <tbody>
                 <tr className="text-dark-3">
@@ -555,8 +579,7 @@ export function PagoForm({
               lo que ella declara.
             </p>
           )}
-        </fieldset>
-      )}
+      </fieldset>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <TextInput name="referencia" label="Referencia" value={v.referencia} onChange={(e) => upd('referencia', e.target.value)} hint="N° cheque / transf" />

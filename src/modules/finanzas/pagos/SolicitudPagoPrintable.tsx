@@ -214,12 +214,38 @@ export function SolicitudPagoPrintable({
   const zoom = crecio > AIRE_TOTAL * 0.75 ? 0.9 : 1;
   const moneda = pago.moneda;
   const monto = Number(pago.monto);
-  const esAnticipo = (pago.tipo_label ?? '').includes('Anticipo');
-  const total = pago.cotizacion != null ? Number(pago.cotizacion) : null;
   // Estaba clavado en `0`: el papel no podia decir otra cosa aunque se
   // capturara. Ahora sale de la cadena --la suma de las SP que esta continua--
   // o del valor congelado cuando la hoja viaja a quien no lee `pagos`.
   const previos = congelada?.previos ?? sumaDeLaCadena(cadenaViva);
+
+  /**
+   * «MONTO TOTAL DE COMPRA O PROYECTO», SIEMPRE, SIN PEDIRLO DOS VECES.
+   *
+   * El cuadro salia en blanco en toda solicitud que no dijera «Anticipo» en
+   * su tipo: una SP nacida de un aviso de Consumos TC --un reintegro de
+   * tarjeta-- imprimia el recuadro vacio y los tres renglones vacios. Y no
+   * era solo el papel: el formulario tampoco ENSEÑABA el campo, asi que no
+   * habia manera de llenarlo aunque se quisiera.
+   *
+   * La regla, ahora: si nadie declaro una cotizacion, el total de este
+   * asunto es lo que se ha pagado DE EL --los anticipos previos mas lo que
+   * pide esta hoja--. Una sola formula que cae bien en los dos casos:
+   *
+   *   · Solicitud suelta:  previos = 0  ->  total = monto  ->  100%.
+   *     Que es la verdad del papel: este tramite lo cubre entero.
+   *   · Solicitud encadenada sin cotizacion declarada: total = previos +
+   *     monto, y los renglones reparten ese total. Sin esto, el porcentaje
+   *     del total daba mas de 100%.
+   *
+   * Y no se guarda nada: vacio significa «no hay un proyecto aparte», y el
+   * papel dice lo que eso implica. En el momento en que ella declara una
+   * cotizacion de verdad --un proyecto de Q10,000 del que esto es la
+   * mitad-- manda la declarada y la hoja muestra el pendiente.
+   */
+  const declarado = pago.cotizacion != null ? Number(pago.cotizacion) : null;
+  const total = declarado != null && declarado > 0 ? declarado : previos + monto;
+  const hayTotal = total > 0;
   // El tope de caracteres deja aire a los lados: el texto va centrado y la
   // etiqueta de la izquierda se desborda sobre la celda, igual que en Excel.
   const concepto = wrapLines(pago.concepto ?? '', 78, 3);
@@ -227,24 +253,22 @@ export function SolicitudPagoPrintable({
 
   // % del Excel: monto / monto total del proyecto. Si no hay cotización se
   // cae al pct_anticipo capturado en el form; si tampoco hay, queda en blanco.
-  const pctSolicitado =
-    total && total > 0
-      ? monto / total
-      : pago.pct_anticipo != null
-        ? Number(pago.pct_anticipo) / 100
-        : null;
-  // Cada renglon contra la cotizacion DE ESTA hoja, no contra la de la cadena.
+  // Cada renglon contra el total DE ESTA hoja, no contra el de la cadena.
   // Ella lo advirtio --«un monto cotizado puede variar»-- y el formato oficial
   // ya lo resuelve asi: «Monto total de compra o proyecto» se declara en cada
   // papel. Si la cotizacion cambio, los porcentajes de esta hoja hablan de su
   // propio total, que es lo que se firma.
-  const pctPrevios = total && total > 0 ? previos / total : previos > 0 ? null : 0;
-  const pctTotal = total && total > 0 ? (previos + monto) / total : pctSolicitado;
-  // El cuadro tambien es de la LIQUIDACION, no solo del anticipo: asi lo dice
-  // el propio formato --«Llenar para tramites de anticipo y liquidacion»--.
-  // Por eso tambien sale cuando la hoja continua a otra, que es exactamente el
-  // caso del pago que cierra un proyecto.
-  const muestraAnticipo = esAnticipo || previos > 0 || total != null;
+  //
+  // `pct_anticipo` ya no entra aqui ni como respaldo: era la copia tecleada
+  // del mismo numero, y en 2 de 14 pagos decia otra cosa que el monto.
+  const pctSolicitado = hayTotal ? monto / total : null;
+  const pctPrevios = hayTotal ? previos / total : null;
+  const pctTotal = hayTotal ? (previos + monto) / total : null;
+  // El cuadro es del anticipo Y DE LA LIQUIDACION --asi lo dice el propio
+  // formato-- y, segun ella, de toda solicitud: «siempre debe llevar la
+  // informacion». Con un total que siempre se puede calcular, la unica hoja
+  // que lo deja en blanco es la que no pide dinero.
+  const muestraAnticipo = hayTotal;
 
   const base: CSSProperties = {
     fontFamily: "Gisha, 'Segoe UI', Tahoma, sans-serif",
@@ -438,7 +462,7 @@ export function SolicitudPagoPrintable({
                 fontWeight: 700,
               }}
             >
-              {esAnticipo && total != null ? money(total, moneda) : ''}
+              {hayTotal ? money(total, moneda) : ''}
             </td>
             <td />
           </tr>

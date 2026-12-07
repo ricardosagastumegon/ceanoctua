@@ -139,11 +139,16 @@ export function NotificacionesPanel({ onCreateFromNotifs }: Props) {
    *
    * Esto pedía `entidad_id`, y por eso la casilla casi nunca salía: de los
    * cinco orígenes de la bandeja, SOLO la liquidación de caja chica trae
-   * entidad --la lleva en `paga_entidad_id`--. Un consumo de tarjeta de
-   * presidencia, un reporte de combustible o una liquidación de piloto no
-   * tienen de dónde sacarla. La función de juntar varios avisos en una sola
-   * solicitud estaba completa de punta a punta; para cuatro de cada cinco
-   * avisos era, sencillamente, invisible.
+   * entidad --la lleva en `paga_entidad_id`--. La función de juntar varios
+   * avisos en una sola solicitud estaba completa de punta a punta; para
+   * cuatro de cada cinco avisos era, sencillamente, invisible.
+   *
+   * Y en un caso la entidad no es que falte: ES QUE NO EXISTE. Las tarjetas
+   * de CONSUMOS TC PRES son personales, no de una empresa; su solicitud va
+   * al administrador de las cuentas de presidencia, que es quien paga las
+   * tarjetas. Exigir una entidad ahí era pedir un dato que el trámite no
+   * tiene. Lo mismo, por otros motivos, con un reporte de combustible o una
+   * liquidación de piloto.
    *
    * La regla correcta no es «tiene entidad» sino «no se contradicen»:
    *
@@ -201,7 +206,7 @@ export function NotificacionesPanel({ onCreateFromNotifs }: Props) {
           <p className="font-mono text-sm font-bold text-dark">{fmt(total, anclaMoneda)}</p>
           {!anclaEntidad && (
             <p className="text-[10px] text-dark-3">
-              Ninguno trae entidad: la eliges en la solicitud.
+              Ninguno declara entidad; ponla en la solicitud solo si corresponde.
             </p>
           )}
           <div className="mt-1.5 flex gap-1">

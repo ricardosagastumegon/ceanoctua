@@ -16,7 +16,10 @@ export type Modulo =
   | 'miel_sj' | 'admin' | 'combustible' | 'tesoreria'
   // La llave del piloto: entra SOLO a su liquidación de viaje, no al resto
   // de Aeronaves (flota, certificados, estado de cuenta, combustible).
-  | 'avn_liquidacion';
+  | 'avn_liquidacion'
+  // La bandeja de Secretaría 1: los consumos de las tarjetas de presidencia
+  // que ella paga. No lee `tc_consumos` ni las tarjetas — solo sus envíos.
+  | 'secretaria';
 
 /** Observador ve; editor además crea y edita; super además borra. */
 export type Permiso = 'observador' | 'editor' | 'super';

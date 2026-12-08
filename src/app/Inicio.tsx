@@ -19,6 +19,8 @@ const DESTINO: { modulo: Modulo; ruta: string }[] = [
   // Tesorería va primero: quien la tiene es porque su trabajo ES la bandeja.
   // Si cayera en otra cosa tendría que ir a buscarla cada vez.
   { modulo: 'tesoreria', ruta: '/tesoreria' },
+  // Y lo mismo para Secretaría 1: su trabajo ES la bandeja.
+  { modulo: 'secretaria', ruta: '/secretaria' },
   { modulo: 'tt', ruta: '/arriaza' },
   { modulo: 'cea', ruta: '/cea' },
   { modulo: 'finanzas', ruta: '/finanzas' },

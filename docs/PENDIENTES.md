@@ -16,6 +16,28 @@ _(vacío al 2026-07-12 · el C-1 se resolvió en commit `895ad26`)_
 
 > **Nota de numeración:** la sección «Deferred a polish futuro» del final usa su propia serie DT-5 a DT-8, de la Fase 19 y ya cerrada. Los items vivos de aquí siguen desde DT-10 para no chocar con ella.
 
+### DT-29 · Un consumo que Secretaría 1 ya recibió no se puede reabrir
+
+**Origen:** fase 66, al conectar el consumo de presidencia con su bandeja.
+
+**Qué pasa:** mientras el envío está pendiente, ella lo retira y el consumo
+vuelve a abrirse. En cuanto Zonia pulsa «Recibir», `envio_retirar` se niega
+—«ya fue aceptado: retirarlo ahora borraría lo que la otra persona ya hizo»—
+y el consumo queda cerrado sin vuelta atrás desde la pantalla.
+
+**Por qué se dejó así:** es la misma regla que gobierna los otros seis tipos
+de envío desde la fase 59, y es la correcta por defecto: lo que la otra
+persona ya resolvió no se deshace a sus espaldas. La salida que sí existe es
+que Zonia lo **devuelva**, y entonces el consumo reaparece pendiente.
+
+**Lo que habría que decidir con ella:** si hace falta un camino para el caso
+«se recibió por error y hay que corregirlo», y de quién es ese acto. Hoy la
+única forma sería borrar el consumo, que se lleva el envío con él.
+
+**Impacto:** ninguno conocido. Es una decisión de producto pendiente.
+
+---
+
 ### DT-28 · Los demás imprimibles siguen con la captura que tacha el texto
 
 **Origen:** fase 59, al arreglar la solicitud de pago.

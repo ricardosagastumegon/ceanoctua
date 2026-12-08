@@ -26,6 +26,12 @@ const MODULOS: { key: Modulo; label: string; grupo: string }[] = [
   { key: 'caja_chica', label: 'Caja Chica', grupo: 'Módulos' },
   { key: 'miel_sj', label: 'Miel SJ', grupo: 'Módulos' },
   { key: 'dashboard', label: 'Dashboard', grupo: 'Módulos' },
+  { key: 'combustible', label: 'Combustible', grupo: 'Módulos' },
+  // Las dos bandejas. Faltaban en esta lista --Victor recibió la suya por
+  // script-- y sin ellas no hay forma de dar el acceso desde la pantalla.
+  { key: 'tesoreria', label: 'Tesorería (bandeja)', grupo: 'Bandejas' },
+  { key: 'secretaria', label: 'Secretaría 1 (bandeja)', grupo: 'Bandejas' },
+  { key: 'avn_liquidacion', label: 'Mis liquidaciones (piloto)', grupo: 'Bandejas' },
 ];
 
 const NIVELES: { key: Permiso; label: string; pie: string }[] = [
@@ -218,6 +224,7 @@ export function UsuariosCatalog({ canEdit }: { canEdit: boolean }) {
                   >
                     <option value="solo_lectura">solo_lectura</option>
                     <option value="tesoreria">tesoreria</option>
+                    <option value="secretaria">secretaria</option>
                     <option value="board_member">board_member</option>
                     <option value="asistente">asistente</option>
                     <option value="admin">admin</option>

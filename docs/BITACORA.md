@@ -6,6 +6,123 @@ Formato: `## Fase N · YYYY-MM-DD · Título` seguido de bullets Objetivo / Camb
 
 ---
 
+## Fase 66 · 2026-12-07 · El consumo de presidencia se cierra al mandarlo
+
+**Objetivo:** «Necesito un botón de PAGADO en cada consumo de TC PRES… pero
+creo que debe ser ENVIAR A SECRETARÍA 1, y al ejecutarlo debe darse por
+cerrado el consumo.»
+
+**Se corrigió sola, y tenía razón.** Las tarjetas de Presidencia son
+personales: al terminar un consumo se le reporta a la asistente 1 de
+Presidencia —Zonia Orellana— que las paga con el total de su estado de cuenta
+y lleva eso de forma confidencial. **Nunca vuelve un comprobante de pago.** Un
+botón que dijera «Pagado» haría que el sistema afirmara un hecho que nadie le
+contó; lo que se guarda es lo único que de verdad ocurre —el consumo salió de
+sus manos— y el cierre cuelga de eso.
+
+**El síntoma medido:** diez consumos de presidencia llevaban semanas en
+**VENCIDO**, contando días hábiles hacia un reintegro que no iba a llegar
+nunca. No era una alarma, era ruido permanente.
+
+**No hay columna de «cerrado».** El consumo está cerrado **porque existe un
+envío vivo** a Secretaría 1, igual que está saldado porque existe una SP
+pagada —la misma regla que el módulo ya tenía escrita desde que se arregló el
+badge—. Tres consecuencias salen gratis: retirar el envío reabre el consumo,
+si ella lo **devuelve** vuelve a aparecer pendiente, y borrar el consumo se
+lleva su envío porque `envios_vivos` ya lo resuelve al mirarlo.
+
+**Va por `envios`, la única puerta entre espacios.** Lo que cruza es una copia
+congelada —el voucher entero, para poder imprimirlo—. Ella no lee
+`tc_consumos`, ni el catálogo de tarjetas, ni los pagos.
+
+**Los dos caminos no se cruzan.** Un consumo de presidencia puede ir a Pagos
+—la SP sin entidad que recibe quien administra esas cuentas— o puede ir a
+Secretaría 1. Nunca los dos: sería pedir dos veces el mismo dinero. La guarda
+va en la base, donde los dos caminos pasan, y es recíproca.
+
+**Cambios de schema:**
+- Rol `secretaria` en `app_rol` y módulo `secretaria`. **No se reutilizó
+  `tesoreria`**: quien lo tiene aparece en «enviar a tesorería» y recibiría
+  solicitudes de vale de combustible. Se midió antes: ninguna política de
+  `public` prueba el rol en negativo, así que un valor nuevo no hereda nada.
+- `doc_tipo = 'tc_consumo'` en `envios`, y su rama en `envio_documento_vive`
+  —`security definer`, porque la vista es `security_invoker` y preguntárselo a
+  quien no lee `tc_consumos` le vaciaría el tablero, que es el defecto de la
+  fase 59—.
+- `consumo_tc_en_secretaria()`: la definición única de «este consumo está
+  cerrado», que usan las dos guardas.
+- Índice único `envios_tc_consumo_uno_vivo` + disparador
+  `envio_tc_consumo_sin_cruzar`. El índice es lo único que aguanta dos clicks
+  a la vez; el disparador es el que explica.
+- `envio_retiro_tc_consumo`, que **no hace nada a propósito** y existe igual:
+  `envio_retirar` se niega si no la encuentra, y que un tipo no tenga nada que
+  deshacer es una respuesta legítima que hay que **decir**.
+- **No** se escribió `envio_despacho_tc_consumo`: aceptar es un acuse de
+  recibo, el consumo ya estaba cerrado al mandarse.
+
+**Cambios de UI:**
+- En TC PRES: «Enviar a Secretaría 1», el badge que pasa a «→ Secretaría 1» y
+  «✓ cerrado», y la flecha de retirar mientras no lo reciba.
+- Módulo **Secretaría 1**: su bandeja, con lo pendiente **sumado por tarjeta**,
+  que es como ella paga.
+- Admin → Usuarios gana el rol `secretaria` y las tres bandejas que faltaban
+  en la lista de módulos (`tesoreria`, `combustible`, `avn_liquidacion`).
+
+**Dos textos que mentían en esta pestaña, encontrados al mirarla:** la bajada
+decía «7 días para reintegro» y la columna se llamaba «Vence». Ninguna de las
+dos aplica a una tarjeta personal.
+
+**Comprobación: seis provocaciones contra documentos reales de producción** —
+rechaza un consumo corporativo, rechaza el que ya viajó en SP-2026-0048, deja
+mandar uno libre, rechaza mandarlo dos veces, rechaza que después se vaya a
+Pagos, y retirarlo lo reabre. La última asumiendo la identidad de la
+administradora, porque el PAT no tiene sesión y mediría otra cosa.
+
+**Pendiente de esta fase:** crear el usuario de Zonia Orellana, que requiere su
+correo y autorización explícita. Mientras no exista, el cuadro de envío lo
+dice en vez de fallar.
+
+---
+
+## Fases 62 a 65 · 2026-12-07 · Puesta al día del diario
+
+Cuatro arreglos del mismo día, todos de la misma familia: **degradación
+silenciosa**. Nada reventaba; las cosas dejaban de encontrarse.
+
+**62 · La casilla que pedía entidad.** «Ya habíamos construido la función de
+seleccionar varias solicitudes en una sola SP, ahora tengo 4 que ya no me
+aparece.» Nunca había funcionado para cuatro de los cinco orígenes: la casilla
+exigía `entidad_id` y solo la liquidación de caja chica lo trae. La regla pasó
+de «tener entidad» a «no contradecirse». En el camino se barrieron **las 105
+columnas de fecha** del esquema y salieron **once años imposibles** —`0202`,
+`12026`, `20266`— en siete tablas; diez se arreglaron deduciendo el año de
+`created_at` con una ventana de ±180 días, y el undécimo se dejó dicho porque
+vive en una liquidación ya enviada a SP.
+
+**63 · El monto del proyecto y los anticipos.** Salían en blanco en toda SP que
+no fuera un anticipo declarado, y había **dos** sitios donde se escondían: el
+formato lo condicionaba y el formulario nunca mostraba las casillas. Hoy el
+total se **deriva** —lo previo de la cadena más lo que se pide— en vez de
+pedirle a alguien un dato que el sistema ya sabe.
+
+**64 · A Pagos se manda una sola vez.** En producción había un consumo con
+**cuatro** avisos del mismo documento. La guarda se puso en la base —índice
+único más disparador— porque son cinco caminos hacia la misma tabla y un botón
+apagado es una cortesía, no una garantía. Lo revertido sí se puede volver a
+mandar, que es la salida que ella pidió. Y nació `pagos_consumos`: una SP
+cubre **varios** consumos, y los que llegaban por la bandeja no se marcaban
+como saldados.
+
+**65 · El orden de las SP.** «A veces cuando les avanzo en el estatus se me
+mueven de lugar.» `pagosApi.list()` ordenaba por fecha **sin desempate**, así
+que entre SP del mismo día Postgres devolvía el orden del montón —y un UPDATE
+reubica la fila, que es exactamente por qué saltaban al avanzar—. Se le puso
+un orden total (`fecha ↓, serial ↓`), que no cambia al avanzar, más el degradé
+de seis tonos que ella propuso. **No** se ordenó por estado a propósito: eso
+las reordenaría en cada avance, que es el síntoma del que se quejaba.
+
+---
+
 ## Fase 61 · 2026-11-16 · La factura se lee sola
 
 **Objetivo:** «¿Es posible que en PAGOS, al agregar una nueva SP, pueda

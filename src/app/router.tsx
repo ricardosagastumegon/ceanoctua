@@ -27,6 +27,10 @@ const CombustiblePage = lazy(() => cargar(() => import('@/modules/combustible/pa
 // llegan solicitudes de vale y solicitudes de pago, y cuando se enchufe caja
 // chica le llegaran vales de dinero y liquidaciones sin tocar esta pantalla.
 const TesoreriaPage = lazy(() => cargar(() => import('@/modules/tesoreria/page')));
+// La bandeja de Secretaria 1: los consumos de las tarjetas de presidencia,
+// que ella paga con el total del estado de cuenta. Mismo molde que
+// tesoreria y por el mismo motivo: tampoco lee las tablas de origen.
+const SecretariaPage = lazy(() => cargar(() => import('@/modules/secretaria/page')));
 
 function withSuspense(node: ReactNode) {
   return (
@@ -75,6 +79,7 @@ export const router = createBrowserRouter([
       { path: 'caja-chica', element: withSuspense(<CajaChicaPage />) },
       { path: 'combustible', element: withSuspense(<CombustiblePage />) },
       { path: 'tesoreria', element: withSuspense(<TesoreriaPage />) },
+      { path: 'secretaria', element: withSuspense(<SecretariaPage />) },
     ],
   },
 ]);

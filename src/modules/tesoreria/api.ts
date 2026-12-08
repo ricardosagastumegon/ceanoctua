@@ -28,7 +28,8 @@ export type DocTipo =
   | 'pago'
   | 'cc_vale'
   | 'cc_liquidacion'
-  | 'avn_liquidacion';
+  | 'avn_liquidacion'
+  | 'tc_consumo';
 
 export const DOC_TIPO_LABEL: Record<DocTipo, string> = {
   comb_solicitud: 'Solicitud de vale',
@@ -37,6 +38,7 @@ export const DOC_TIPO_LABEL: Record<DocTipo, string> = {
   cc_vale: 'Vale de caja chica',
   cc_liquidacion: 'Liquidación de caja chica',
   avn_liquidacion: 'Liquidación del piloto',
+  tc_consumo: 'Consumo de TC de Presidencia',
 };
 
 /**
@@ -61,7 +63,7 @@ export type Snapshot = {
    * por eso. Los envios hechos antes de la fase 47 no lo traen; la pantalla
    * lo comprueba antes de ofrecer el boton.
    */
-  documento?: DatosVale | DocumentoSP;
+  documento?: DatosVale | DocumentoSP | DocumentoConsumoTC;
   /**
    * De donde nacio el documento, para que su expediente tambien llegue.
    *
@@ -82,6 +84,23 @@ export type DocumentoSP = {
   /** Lo ya solicitado en las SP anteriores, congelado al enviarla. */
   previos?: number | null;
 };
+
+/**
+ * El consumo de tarjeta congelado. Es la fila entera porque el formato
+ * imprimible la recibe asi, y Secretaria 1 no puede leer `tc_consumos`.
+ */
+export type DocumentoConsumoTC = {
+  consumo: Database['public']['Tables']['tc_consumos']['Row'];
+  /** El identificador de la tarjeta en el catalogo, que la fila no trae. */
+  tarjeta?: string | null;
+};
+
+/** El documento de un envio de consumo de TC, si lo trae. */
+export function leerDocumentoConsumoTC(e: Envio): DocumentoConsumoTC | null {
+  if (e.doc_tipo !== 'tc_consumo') return null;
+  const d = leerSnapshot(e).documento as DocumentoConsumoTC | undefined;
+  return d && typeof d === 'object' && 'consumo' in d ? d : null;
+}
 
 /** El documento de un envio de solicitud de pago, si lo trae. */
 export function leerDocumentoSP(e: Envio): DocumentoSP | null {

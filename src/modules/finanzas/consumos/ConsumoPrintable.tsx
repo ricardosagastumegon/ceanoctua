@@ -12,7 +12,18 @@ function fmt(n: number, currency: string): string {
   return new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(n);
 }
 
-export function ConsumoPrintable({ consumo }: { consumo: Consumo }) {
+/**
+ * El rótulo del encabezado. Decía siempre «TC Corporativas», y desde la
+ * fase 66 este mismo formato lo abre Secretaría 1 para un consumo de una
+ * tarjeta de presidencia --que no es corporativa ni es de una empresa--.
+ */
+export function ConsumoPrintable({
+  consumo,
+  rotulo = 'TC Corporativas',
+}: {
+  consumo: Consumo;
+  rotulo?: string;
+}) {
   return (
     <article className="text-dark">
       {/* Header púrpura-azul */}
@@ -21,17 +32,19 @@ export function ConsumoPrintable({ consumo }: { consumo: Consumo }) {
         style={{ background: 'linear-gradient(135deg, #1e1b4b 0%, #312e81 40%, #2563a8 100%)' }}
       >
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-white/70">
-          CEA · TC Corporativas
+          CEA · {rotulo}
         </p>
         <h1 className="mt-2 font-heading text-2xl font-bold leading-tight">
           {consumo.empresa ?? consumo.proveedor}
         </h1>
-        <p className="mt-1 text-sm text-white/80">
-          {consumo.proveedor}
-          {consumo.empresa && consumo.empresa !== consumo.proveedor && (
-            <span className="ml-2 text-xs text-white/60">· cargado a {consumo.empresa}</span>
-          )}
-        </p>
+        {/*
+          Solo cuando dice algo que el título no dijo ya. En las tarjetas de
+          presidencia no hay empresa --son personales-- así que el título YA es
+          el proveedor, y esta línea lo repetía debajo palabra por palabra.
+        */}
+        {consumo.empresa && consumo.empresa !== consumo.proveedor && (
+          <p className="mt-1 text-sm text-white/80">{consumo.proveedor}</p>
+        )}
         <p className="mt-3 font-mono text-3xl font-bold tracking-tight" style={{ color: '#a5b4fc' }}>
           {fmt(Number(consumo.monto), consumo.moneda)}
         </p>
@@ -73,7 +86,7 @@ export function ConsumoPrintable({ consumo }: { consumo: Consumo }) {
         className="border-t border-sand px-6 py-3 text-center text-[10px] text-white"
         style={{ background: 'linear-gradient(135deg, #1e1b4b 0%, #312e81 60%, #2563a8 100%)' }}
       >
-        CEA · TC Corporativas · {consumo.voucher_num ?? '—'} · {formatDateTime(new Date())}
+        CEA · {rotulo} · {consumo.voucher_num ?? '—'} · {formatDateTime(new Date())}
       </footer>
     </article>
   );

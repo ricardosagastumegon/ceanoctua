@@ -20,6 +20,14 @@ import { etiquetaEnPagos, porQueNoSeManda, useEnPagos } from '@/modules/finanzas
 import { PAGO_STEPS } from '@/modules/finanzas/pagos/api';
 import { ConsumoPrintable } from './ConsumoPrintable';
 import { claveConsumo, hacerResolver } from './resolver';
+import { MandarASecretariaModal } from './MandarASecretaria';
+import {
+  porQueNoSeMandaASecretaria,
+  useConsumosEnSecretaria,
+  type SituacionSecretaria,
+} from './secretaria';
+import { ENVIOS_KEY, enviosApi } from '@/modules/tesoreria/api';
+import { useQueryClient } from '@tanstack/react-query';
 
 function fmt(n: number, currency: string): string {
   if (currency === 'GTQ') return formatMoney(Number(n));
@@ -42,7 +50,26 @@ const REINTEGRO_DEADLINE_BIZDAYS = 7;
 function venceBadge(
   consumo: Consumo,
   pagadoPorSolicitud?: string,
+  enSecretaria?: SituacionSecretaria,
 ): { label: string; tone: string; title?: string } | null {
+  // El tercer camino, y el único de los tres sin comprobante: las tarjetas de
+  // presidencia las paga Secretaría 1 con el total de su estado de cuenta, así
+  // que mandárselas ES el cierre. Sin esto el consumo cuenta días hábiles para
+  // un reintegro que no va a llegar nunca, y se queda VENCIDO para siempre.
+  if (enSecretaria) {
+    const cuando = formatDate(enSecretaria.enviadoAt);
+    return enSecretaria.estado === 'aceptado'
+      ? {
+          label: '✓ cerrado',
+          tone: 'bg-teal-l text-teal-d',
+          title: `Secretaría 1 lo recibió · ${enSecretaria.serial ?? 'envío'} · enviado el ${cuando}`,
+        }
+      : {
+          label: '→ Secretaría 1',
+          tone: 'bg-teal-l text-teal-d',
+          title: `Enviado el ${cuando} · ${enSecretaria.serial ?? 'envío'} · esperando que lo reciba`,
+        };
+  }
   if (pagadoPorSolicitud) {
     return {
       label: '✓ reintegrado',
@@ -108,6 +135,12 @@ export function ConsumosSection({ canEdit, tipo }: SectionProps) {
    * porque nada impedia volver a darle click.
    */
   const enPagosQ = useEnPagos('consumo_tc');
+  /**
+   * Y qué consumos ya salieron para Secretaría 1. Solo en presidencia: una
+   * tarjeta corporativa no pasa por ahí, y la base lo niega aunque el botón
+   * se colara.
+   */
+  const enSecretariaQ = useConsumosEnSecretaria();
   const coberturaQ = useCoberturaDeConsumos();
   const saldadoPor = useMemo(() => {
     const pagadas = new Map<string, string>();
@@ -126,6 +159,8 @@ export function ConsumosSection({ canEdit, tipo }: SectionProps) {
   const autorizadoresList = useAutorizadores();
   const [importerOpen, setImporterOpen] = useState(false);
   const [viewing, setViewing] = useState<import('./api').Consumo | null>(null);
+  const [mandando, setMandando] = useState<Consumo | null>(null);
+  const qc = useQueryClient();
 
   // Lookups por nombre/tc_id case-insensitive.
   const tarjetaByTcId = useMemo(() => {
@@ -155,6 +190,17 @@ export function ConsumosSection({ canEdit, tipo }: SectionProps) {
     for (const e of entidadesList.data ?? []) m.set(e.nombre.toLowerCase().trim(), e.id);
     return m;
   }, [entidadesList.data]);
+
+  /**
+   * El identificador de la tarjeta en el catálogo. La fila guarda `card_id`,
+   * que es texto libre y en los datos reales no siempre dice lo mismo. Secretaría 1
+   * no lee el catálogo, así que esto viaja dentro del envío.
+   */
+  const tcIdDelConsumo = (row: Consumo): string | null => {
+    const id = resolver(row);
+    const t = id ? (tarjetasList.data ?? []).find((x) => x.id === id) : undefined;
+    return t?.tc_id ?? row.card_id ?? null;
+  };
 
   const entidadDelConsumo = (row: Consumo): string | null => {
     const deLaTarjeta = row.tarjeta_id
@@ -313,9 +359,9 @@ export function ConsumosSection({ canEdit, tipo }: SectionProps) {
     { key: 'monto', header: 'Monto', sortable: true, accessor: (r) => Number(r.monto), render: (r) => <span className="font-mono font-semibold text-dark">{fmt(Number(r.monto), r.moneda)}</span> },
     {
       key: 'vence',
-      header: 'Vence (7d háb.)',
+      header: tipo === 'presidencia' ? 'Estado' : 'Vence (7d háb.)',
       render: (r) => {
-        const b = venceBadge(r, saldadoPor.get(r.id));
+        const b = venceBadge(r, saldadoPor.get(r.id), enSecretariaQ.data?.get(r.id));
         if (!b) return <span className="text-dark-3">—</span>;
         return (
           <span
@@ -337,7 +383,9 @@ export function ConsumosSection({ canEdit, tipo }: SectionProps) {
             Consumos de TC {tipo === 'corporativa' ? 'Corporativas' : 'de Presidencia'}
           </h2>
           <p className="mt-1 text-sm text-dark-2">
-            Cada consumo genera un voucher serial. El badge VENCE muestra los días hábiles hasta el límite de 7 días para reintegro.
+            {tipo === 'presidencia'
+              ? 'Cada consumo genera un voucher serial. Son tarjetas personales: se mandan a Secretaría 1, que las paga con el total del estado de cuenta, y con eso el consumo queda cerrado.'
+              : 'Cada consumo genera un voucher serial. El badge VENCE muestra los días hábiles hasta el límite de 7 días para reintegro.'}
           </p>
         </div>
         <div className="flex gap-2">
@@ -411,12 +459,65 @@ export function ConsumosSection({ canEdit, tipo }: SectionProps) {
           >
             👁
           </button>
+          {/*
+            Secretaría 1, solo en presidencia. Esas tarjetas son personales y
+            las paga ella con el total de su estado de cuenta, así que
+            mandárselas ES el cierre: no hay comprobante que esperar. Los dos
+            caminos son excluyentes --o va a Pagos o va aquí-- y eso lo
+            sostiene la base, no estos botones.
+          */}
+          {tipo === 'presidencia' && (() => {
+            const sec = enSecretariaQ.data?.get(row.id);
+            const sit = enPagosQ.data?.get(row.id) ?? null;
+            return (
+              <>
+                <button
+                  type="button"
+                  disabled={!!sec || !!sit}
+                  onClick={() => setMandando(row)}
+                  className="rounded-md border border-teal/40 bg-teal-l px-2 py-1 text-xs font-semibold text-teal-d hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+                  title={
+                    sec
+                      ? porQueNoSeMandaASecretaria(sec)
+                      : sit
+                        ? `No se puede: ${porQueNoSeManda(sit)}`
+                        : 'Enviar a Secretaría 1 y cerrar el consumo'
+                  }
+                >
+                  {sec
+                    ? sec.estado === 'aceptado'
+                      ? '✓ RECIBIDO'
+                      : '→ SECRETARÍA'
+                    : '📤'}
+                </button>
+                {sec?.sePuedeRetirar && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await enviosApi.retirar(sec.envioId);
+                        await qc.invalidateQueries({ queryKey: ENVIOS_KEY });
+                        toast.success('Retirado. El consumo vuelve a estar abierto.');
+                      } catch (e) {
+                        toast.error(describeError(e));
+                      }
+                    }}
+                    className="rounded-md border border-rust/40 px-2 py-1 text-xs font-semibold text-rust hover:bg-rust/10"
+                    title={`Retirar ${sec.serial ?? 'el envío'} y reabrir el consumo`}
+                  >
+                    ↩
+                  </button>
+                )}
+              </>
+            );
+          })()}
           {(() => {
             const sit = enPagosQ.data?.get(row.id) ?? null;
+            const sec = enSecretariaQ.data?.get(row.id);
             return (
               <button
                 type="button"
-                disabled={!!sit}
+                disabled={!!sit || !!sec}
                 onClick={async () => {
                   try {
                     await pushPagoNotificacion({
@@ -433,7 +534,13 @@ export function ConsumosSection({ canEdit, tipo }: SectionProps) {
                   }
                 }}
                 className="rounded-md border border-purple/40 bg-purple/10 px-2 py-1 text-xs font-semibold text-purple hover:bg-purple/20 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-purple/10"
-                title={sit ? porQueNoSeManda(sit) : 'Enviar a Pagos como notificación'}
+                title={
+                  sec
+                    ? `No se puede: ${porQueNoSeMandaASecretaria(sec)}`
+                    : sit
+                      ? porQueNoSeManda(sit)
+                      : 'Enviar a Pagos como notificación'
+                }
               >
                 {etiquetaEnPagos(sit, '💸')}
               </button>
@@ -441,6 +548,12 @@ export function ConsumosSection({ canEdit, tipo }: SectionProps) {
           })()}
           </div>
         )}
+      />
+
+      <MandarASecretariaModal
+        consumo={mandando}
+        tarjeta={mandando ? tcIdDelConsumo(mandando) : null}
+        onClose={() => setMandando(null)}
       />
 
       <PrintableModal

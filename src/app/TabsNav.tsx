@@ -38,6 +38,9 @@ const tabs: Tab[] = [
   { to: '/combustible', label: '⛽ Combustible', roles: ['admin', 'asistente'], modulo: 'combustible' },
   // La bandeja del Tesorero. Solo la ve quien recibe algo.
   { to: '/tesoreria', label: '🧾 Tesorería', roles: ['admin', 'tesoreria'], modulo: 'tesoreria' },
+  // La bandeja de Secretaría 1. Igual que la del tesorero: solo la ve quien
+  // recibe algo ahí --y la administradora, para poder comprobar que llegó--.
+  { to: '/secretaria', label: '💳 Secretaría 1', roles: ['admin', 'secretaria'], modulo: 'secretaria' },
   { to: '/admin',    label: '⚙ Admin',     roles: ['admin'] },
   { to: '/miel-sj',  label: '🍯 Miel SJ',  roles: ['admin', 'asistente'], modulo: 'miel_sj' },
 ];

@@ -4672,7 +4672,15 @@ export type Database = {
       };
     };
     Enums: {
-      app_rol: 'admin' | 'asistente' | 'board_member' | 'solo_lectura' | 'tesoreria';
+      app_rol:
+        | 'admin'
+        | 'asistente'
+        | 'board_member'
+        | 'solo_lectura'
+        // No concede lectura sobre ninguna tabla de negocio: lo que ve entra
+        // por `envios`. Victor (tesorería) y Zonia (Secretaría 1) son los dos.
+        | 'tesoreria'
+        | 'secretaria';
       currency: 'USD' | 'GTQ' | 'EUR' | 'GBP';
       tc_tipo: 'corporativa' | 'presidencia';
       task_priority: 'baja' | 'media' | 'alta';

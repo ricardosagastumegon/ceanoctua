@@ -16,6 +16,36 @@ _(vacío al 2026-07-12 · el C-1 se resolvió en commit `895ad26`)_
 
 > **Nota de numeración:** la sección «Deferred a polish futuro» del final usa su propia serie DT-5 a DT-8, de la Fase 19 y ya cerrada. Los items vivos de aquí siguen desde DT-10 para no chocar con ella.
 
+### DT-30 · El perfil de Zonia está en su mínimo
+
+**Origen:** fase 66. Ella lo encuadró así el 2026-12-10, viendo la pantalla ya
+funcionando: *«si llegan las notificaciones de consumo, luego vamos a
+construir su perfil, por ahora agrégalo a los pendientes.»*
+
+**Lo que hay hoy:** la bandeja y nada más — lo pendiente sumado por tarjeta,
+cada consumo con su voucher imprimible, y recibir o devolver. Comprobado en
+producción: VCH-0007 esperando, VCH-0006 ya recibido.
+
+**Lo que NO hace, y a propósito:** no registra el pago. Zonia paga el total
+del estado de cuenta de forma confidencial, así que el sistema no sabe —ni
+tiene por qué saber— qué se pagó y cuándo. Cualquier construcción futura
+tiene que respetar eso; es lo que distingue su perfil del de Victor, donde
+«Marcar pagada» sí existe.
+
+**Lo que habría que decidir con ella cuando toque:**
+- Si quiere **recibir varios de un golpe**. Hoy es uno por uno, y si le llegan
+  los once de una tarjeta eso son once clics.
+- Qué pasa con el **histórico**: «Lo último que recibiste» muestra diez. Si
+  necesita buscar un consumo de hace tres meses, hoy no puede.
+- Si quiere un **estado de cuenta imprimible** de lo que le mandaron por
+  tarjeta y por período, que es la forma en que ella cuadra contra el banco.
+- Si hace falta un camino de vuelta hacia Angeles que no sea «Devolver» —
+  una nota, una pregunta— o si eso se resuelve por fuera.
+
+**Impacto:** ninguno. La bandeja cubre el caso de uso completo tal como está.
+
+---
+
 ### DT-29 · Un consumo que Secretaría 1 ya recibió no se puede reabrir
 
 **Origen:** fase 66, al conectar el consumo de presidencia con su bandeja.

@@ -251,6 +251,9 @@ export function LiquidacionesSection({
       key: 'serial',
       header: 'Serie',
       sortable: true,
+      // `CC-2026-0043` se partía en dos renglones en cuanto la pantalla se
+      // estrechaba: un correlativo no es una frase, no tiene por dónde cortar.
+      className: 'whitespace-nowrap',
       accessor: (r) => r.serial,
       render: (r) => <span className="font-mono text-xs font-semibold text-teal-d">{r.serial ?? '—'}</span>,
     },
@@ -258,6 +261,7 @@ export function LiquidacionesSection({
       key: 'fecha',
       header: 'Fecha',
       sortable: true,
+      className: 'whitespace-nowrap',
       accessor: (r) => r.fecha,
       render: (r) => formatDate(r.fecha),
     },
@@ -290,6 +294,7 @@ export function LiquidacionesSection({
       key: 'monto_total',
       header: 'Total',
       sortable: true,
+      className: 'whitespace-nowrap',
       accessor: (r) => Number(r.monto_total),
       render: (r) => <span className="font-mono font-semibold">{fmt(Number(r.monto_total), r.moneda)}</span>,
     },
@@ -297,6 +302,7 @@ export function LiquidacionesSection({
       key: 'estado',
       header: 'Estado',
       sortable: true,
+      className: 'whitespace-nowrap',
       accessor: (r) => r.estado,
       render: (r) => (
         <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${estadoBg[r.estado] ?? 'bg-sand text-dark-2'}`}>

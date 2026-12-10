@@ -20,6 +20,15 @@ type Tab = {
    * la alcanza desde la flota.
    */
   salvoSi?: Modulo;
+  /**
+   * La bandeja de otra persona. Quien administra «puede» todos los módulos
+   * —`puede()` le devuelve `true` siempre— y por eso estas pestañas se le
+   * dibujaban solas; pero poder entrar no es razón para tenerlas enfrente
+   * todo el día. Estas solo las ve quien las trabaja: su rol, o el módulo
+   * asignado a mano en Admin › Usuarios. La ruta sigue existiendo para quien
+   * la escriba, que para eso se administra.
+   */
+  ajena?: boolean;
 };
 
 const tabs: Tab[] = [
@@ -36,11 +45,11 @@ const tabs: Tab[] = [
   { to: '/finanzas', label: '💰 Finanzas', roles: ['admin', 'asistente'], modulo: 'finanzas' },
   { to: '/caja-chica', label: '💵 Caja Chica', roles: ['admin', 'asistente'], modulo: 'caja_chica' },
   { to: '/combustible', label: '⛽ Combustible', roles: ['admin', 'asistente'], modulo: 'combustible' },
-  // La bandeja del Tesorero. Solo la ve quien recibe algo.
-  { to: '/tesoreria', label: '🧾 Tesorería', roles: ['admin', 'tesoreria'], modulo: 'tesoreria' },
-  // La bandeja de Secretaría 1. Igual que la del tesorero: solo la ve quien
-  // recibe algo ahí --y la administradora, para poder comprobar que llegó--.
-  { to: '/secretaria', label: '💳 Secretaría 1', roles: ['admin', 'secretaria'], modulo: 'secretaria' },
+  // Las bandejas. Cada una es el espacio de una persona, no un módulo de la
+  // junta: quien administra no tiene por qué ver lo que hacen ahí. A dónde
+  // fue cada cosa ya lo dicen los avisos en Finanzas y Caja Chica.
+  { to: '/tesoreria', label: '🧾 Tesorería', roles: ['tesoreria'], modulo: 'tesoreria', ajena: true },
+  { to: '/secretaria', label: '💳 Secretaría 1', roles: ['secretaria'], modulo: 'secretaria', ajena: true },
   { to: '/admin',    label: '⚙ Admin',     roles: ['admin'] },
   { to: '/miel-sj',  label: '🍯 Miel SJ',  roles: ['admin', 'asistente'], modulo: 'miel_sj' },
 ];
@@ -49,6 +58,16 @@ function canSeeTab(tab: Tab, profile: UserProfile | null): boolean {
   if (!profile) return false;
 
   if (tab.salvoSi && puede(profile, tab.salvoSi)) return false;
+
+  // El espacio de otra persona no se dibuja por ser admin: hace falta tenerlo
+  // de verdad. Si algún día quien administra quiere la bandeja a la vista, se
+  // asigna el módulo en Admin › Usuarios y vuelve, sin tocar código.
+  if (tab.ajena) {
+    return (
+      tab.roles.includes(profile.rol) ||
+      !!(tab.modulo && profile.modulos[tab.modulo])
+    );
+  }
 
   // Un permiso de módulo asignado a mano abre la pestaña aunque el rol no la
   // contemple: así se le puede dar T&T a un miembro del board sin volverlo
